@@ -1,0 +1,15 @@
+{
+  "name": "ledger-api",
+  "version": "0.9.0-broken-canary",
+  "private": true,
+  "description": "Brownfield messy starting pack for Dawn task rcg02f50 (fictional)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test:integration": "vitest run tests/integration"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  }
+}

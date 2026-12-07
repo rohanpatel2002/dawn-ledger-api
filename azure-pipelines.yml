@@ -1,0 +1,115 @@
+# BROKEN / unfinished release pipeline — input 1
+# Fails at Deploy_Canary. Uses classic AzureRM service connection.
+# Last green run id for comparison: 2024.11.18.3
+
+trigger:
+  branches:
+    include:
+      - main
+
+variables:
+  imageRepository: ledger-api
+  dockerfilePath: Dockerfile
+  tag: $(Build.BuildId)
+  # TODO: still on classic connection "sc-azure-rm-classic" — SOC2 risk
+  azureServiceConnection: sc-azure-rm-classic
+  acrName: fabrikamacrwest
+  resourceGroup: rg-ledger-prod
+  aksCluster: aks-ledger-prod
+  canaryWeight: 10
+
+stages:
+  - stage: Build
+    displayName: Build and push
+    jobs:
+      - job: Build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: Docker@2
+            displayName: Build and push to ACR
+            inputs:
+              containerRegistry: $(azureServiceConnection)
+              repository: $(imageRepository)
+              command: buildAndPush
+              Dockerfile: $(dockerfilePath)
+              tags: |
+                $(tag)
+                canary-broken
+
+  - stage: Test
+    displayName: Integration tests
+    dependsOn: Build
+    jobs:
+      - job: Integration
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: 20.x
+          - script: |
+              npm ci
+              # Known flake: hits shared staging DB
+              npm run test:integration
+            displayName: Run integration tests (flaky)
+
+  - stage: Deploy_Canary
+    displayName: Deploy canary 10 percent
+    dependsOn: Test
+    # Missing: environment checks / 15-min hold / approval gate
+    jobs:
+      - deployment: Canary
+        environment: ledger-prod-canary
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: HelmDeploy@0
+                  displayName: Helm upgrade canary
+                  inputs:
+                    connectionType: Azure Resource Manager
+                    azureSubscription: $(azureServiceConnection)
+                    azureResourceGroup: $(resourceGroup)
+                    kubernetesCluster: $(aksCluster)
+                    namespace: ledger
+                    command: upgrade
+                    chartType: FilePath
+                    chartPath: charts/ledger-api
+                    releaseName: ledger-api-canary
+                    valueFile: charts/ledger-api/values.prod.yaml
+                    arguments: >
+                      --set image.tag=$(tag)
+                      --set canary.enabled=true
+                      --set canary.weight=$(canaryWeight)
+                - script: |
+                    echo "TODO: wait for Ready pods /readyz"
+                    echo "TODO: hold canary 15 minutes before promote"
+                    kubectl -n ledger rollout status deploy/ledger-api-canary --timeout=120s
+                    # Fails: pods never Ready (OT readiness race + bad Key Vault URI)
+                  displayName: Wait for canary Ready (currently fails)
+
+  - stage: Deploy_Prod
+    displayName: Promote to production
+    dependsOn: Deploy_Canary
+    # PROBLEM: no canary soak gate — would promote on a green flake
+    jobs:
+      - deployment: Prod
+        environment: ledger-prod
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: HelmDeploy@0
+                  inputs:
+                    connectionType: Azure Resource Manager
+                    azureSubscription: $(azureServiceConnection)
+                    azureResourceGroup: $(resourceGroup)
+                    kubernetesCluster: $(aksCluster)
+                    namespace: ledger
+                    command: upgrade
+                    chartType: FilePath
+                    chartPath: charts/ledger-api
+                    releaseName: ledger-api
+                    valueFile: charts/ledger-api/values.prod.yaml
+                    arguments: --set image.tag=$(tag) --set canary.enabled=false

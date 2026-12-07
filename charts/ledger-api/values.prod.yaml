@@ -1,0 +1,55 @@
+# BROKEN prod values — input 2
+# After region move eastus2 -> westus3, Key Vault URI was NOT updated.
+# Probe timings too aggressive for OT bootstrap (~8-12s).
+
+replicaCount: 3
+
+image:
+  repository: fabrikamacrwest.azurecr.io/ledger-api
+  tag: "REPLACE_AT_DEPLOY"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+canary:
+  enabled: false
+  weight: 10
+
+env:
+  NODE_ENV: production
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4318
+  # DRIFT: still points at old eastus2 vault from pre-migration
+  KEY_VAULT_URI: https://kv-ledger-prod-eastus2.vault.azure.net/
+  # Should be: https://kv-ledger-prod-westus3.vault.azure.net/
+  DATABASE_URL_SECRET_NAME: ledger-db-url
+
+probes:
+  # Too tight for OT SDK init — causes 503 on /readyz during canary
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 3
+    periodSeconds: 5
+    timeoutSeconds: 1
+    failureThreshold: 3
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  # MISSING startupProbe — should be added during remediation
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+serviceAccount:
+  create: true
+  name: ledger-api
+  # Over-broad; tighten in follow-on (not this task's main fix)
+  annotations:
+    azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"

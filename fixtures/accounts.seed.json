@@ -1,0 +1,4 @@
+[
+  { "id": "acct-local-1", "balance_cents": 10000 },
+  { "id": "acct-local-2", "balance_cents": 0 }
+]

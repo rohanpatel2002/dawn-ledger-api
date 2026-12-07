@@ -1,0 +1,55 @@
+{# BROKEN template — input 3: no startupProbe wired #}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ if .Values.canary.enabled }}ledger-api-canary{{ else }}ledger-api{{ end }}
+  labels:
+    app: ledger-api
+    canary: "{{ .Values.canary.enabled }}"
+spec:
+  replicas: {{ if .Values.canary.enabled }}1{{ else }}{{ .Values.replicaCount }}{{ end }}
+  selector:
+    matchLabels:
+      app: ledger-api
+      canary: "{{ .Values.canary.enabled }}"
+  template:
+    metadata:
+      labels:
+        app: ledger-api
+        canary: "{{ .Values.canary.enabled }}"
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      containers:
+        - name: ledger-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8080
+              name: http
+          env:
+            - name: NODE_ENV
+              value: {{ .Values.env.NODE_ENV | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.env.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
+            - name: KEY_VAULT_URI
+              value: {{ .Values.env.KEY_VAULT_URI | quote }}
+            - name: DATABASE_URL_SECRET_NAME
+              value: {{ .Values.env.DATABASE_URL_SECRET_NAME | quote }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: http
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          # TODO: add startupProbe from values.probes.startup when defined
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

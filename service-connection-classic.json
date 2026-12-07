@@ -1,0 +1,26 @@
+{
+  "comment": "Input 9 — redacted classic Azure RM service connection export (fictional). Replace with OIDC federated credential during remediation.",
+  "name": "sc-azure-rm-classic",
+  "type": "azurerm",
+  "url": "https://dev.azure.com/fabrikam-payments/ledger/_settings/adminservices",
+  "authorization": {
+    "scheme": "ServicePrincipal",
+    "parameters": {
+      "authenticationType": "spnKey",
+      "servicePrincipalId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      "tenantId": "11111111-2222-3333-4444-555555555555",
+      "servicePrincipalKey": "[REDACTED — long-lived secret in Variable Group vg-ledger-deploy]",
+      "scope": "/subscriptions/00000000-0000-0000-0000-000000000000"
+    }
+  },
+  "data": {
+    "subscriptionId": "00000000-0000-0000-0000-000000000000",
+    "subscriptionName": "fabrikam-payments-prod",
+    "environment": "AzureCloud",
+    "creationMode": "Manual"
+  },
+  "isReady": true,
+  "isShared": false,
+  "owner": "platform-team",
+  "soc2Notes": "spnKey violates no-long-lived-deploy-secrets policy. Migrate to workload identity federation (OIDC)."
+}

@@ -1,0 +1,37 @@
+# Input 8 — sanitized Azure DevOps log excerpt (fictional)
+# Compare against last green: 2024.11.18.3
+
+Run: ledger-api-release / 2025.12.06.7
+Result: Failed
+Failed stage: Deploy_Canary
+Failed job: Canary
+
+== Stage Test (sometimes flakes) ==
+##[error] could not serialize access due to concurrent update (shared staging)
+##[warning] test transfers integration (BROKEN shared staging) failed (exit 1)
+NOTE: Re-run #2 of same commit passed Test then failed Deploy_Canary — flake is Test, hard fail is Canary.
+
+== Stage Deploy_Canary ==
+Helm upgrade ledger-api-canary ... values.prod.yaml
+kubectl -n ledger rollout status deploy/ledger-api-canary --timeout=120s
+error: timed out waiting for the condition
+
+kubectl -n ledger describe pod ledger-api-canary-7f9c4d-abc12
+  Ready: False
+  Readiness probe failed: HTTP probe failed with statuscode: 503
+
+kubectl -n ledger logs ledger-api-canary-7f9c4d-abc12 --tail=40
+  otel bootstrap started
+  OTLP exporter dialing http://otel-collector.observability.svc:4318
+  ... 10s later ...
+  KeyVaultNotFound: https://kv-ledger-prod-eastus2.vault.azure.net/
+  readiness: {"status":"not-ready","reason":"key-vault-secrets-unresolved"}
+
+== Last green run 2024.11.18.3 (pre OT + still eastus2 vault that existed then) ==
+  Deploy_Canary: succeeded in 3m12s
+  Deploy_Prod: succeeded
+  Service connection: sc-azure-rm-classic (same) — green then, SOC2 still unpaid debt
+
+== Environment checks ==
+  ledger-prod-canary: none configured (missing 15-min soak / approval)
+  ledger-prod: none configured

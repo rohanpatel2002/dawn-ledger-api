@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ledger-api
+description: Brownfield ledger-api chart (messy starting pack)
+type: application
+version: 0.9.0
+appVersion: "0.9.0-broken-canary"
